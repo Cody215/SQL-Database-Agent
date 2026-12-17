@@ -2,7 +2,7 @@
 ![CI](https://github.com/Cody215/SQL-Database-Agent/.github/workflows/ci.yml/badge.svg)
 
 
-Natural Language SQL Agent
+# Natural Language SQL Agent
 
 A Python application that transforms messy employee CSV data into a normalized relational database and lets users query it using natural language. It combines a data-cleaning pipeline, SQLAlchemy schema management, a LangChain-powered SQL agent and a Streamlit chat interface.
 

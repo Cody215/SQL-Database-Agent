@@ -32,14 +32,30 @@ It also addresses query reliability by combining schema-aware SQL generation, er
 
 ## Architecture
 
+The application has two main workflows: data preparation and natural-language querying.
+
+```mermaid
+flowchart TD
+    A[Raw Employee CSV] --> B[Python ETL Pipeline]
+    B --> C[Data Cleaning and Validation]
+    C --> D[Normalized SQLite Database]
+
+    E[User] --> F[Streamlit UI / CLI]
+    F --> G[LangChain SQL Agent]
+    H[Database Schema Context] --> G
+    G --> I[SQL Generation and Validation]
+    I --> J[Read-Only Database Connection]
+    J --> D
+    D --> K[Query Results]
+    K --> F
+    F --> E
 ```
-[ Messy CSV ] -> [ Python ETL Pipeline ] -> [ employees.db / Postgres ]
-                  (extract, clean,                    ^
-                   normalize, load)                   | (SELECT only)
-                                                        |
-                                              [ LangChain Agent ] <- [ User ]
-                                                 (Phase 3, next)
-```
+
+**Data preparation:** The ETL pipeline extracts employee data from CSV, applies documented cleaning and validation rules, and loads the results into a normalized SQLite database.
+
+**Natural-language querying:** Users submit questions through the Streamlit interface or CLI. The agent uses database schema context to generate SQL, validates the query, executes it through a read-only connection, and returns the results.
+
+**Database migration:** SQLAlchemy supports the planned PostgreSQL migration without requiring changes to the core schema definitions.
 
 ## Project structure
 

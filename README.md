@@ -24,6 +24,12 @@ Key features
 
 Tech stack: Python, LangChain, Gemini, SQLAlchemy, pandas, SQLite, PostgreSQL, Streamlit, pytest, GitHub Actions.
 
+## Problem
+
+Business data is often stored in inconsistent CSV files, while extracting useful insights typically requires SQL knowledge. This project explores an end-to-end solution: cleaning and organizing raw data, then allowing users to retrieve information through natural-language questions.
+
+It also addresses query reliability by combining schema-aware SQL generation, error recovery and read-only database safeguards.
+
 ## Architecture
 
 ```

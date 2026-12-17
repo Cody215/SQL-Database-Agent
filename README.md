@@ -2,31 +2,27 @@
 ![CI](https://github.com/Cody215/SQL-Database-Agent/.github/workflows/ci.yml/badge.svg)
 
 
-A natural-language-to-SQL system: messy CSV → cleaned, normalized Postgres-style
-relational database → (coming in Phase 3) a LangChain agent that lets
-non-technical users ask questions in plain English and get back real query
-results.
+Natural Language SQL Agent
 
-**Status: all 4 layers built — ETL (Phase 1), schema (Phase 2), agent (Phase
-3), and a Streamlit UI. Phases 1-2 and the UI's wiring are fully tested
-end-to-end. Phase 3's orchestration logic is tested with a scripted fake LLM
-(see "Testing" below) — actually calling the real Gemini API needs your own
-key, which I don't have.**
+A Python application that transforms messy employee CSV data into a normalized relational database and lets users query it using natural language. It combines a data-cleaning pipeline, SQLAlchemy schema management, a LangChain-powered SQL agent and a Streamlit chat interface.
 
-## Why this project
+Project status: ETL pipeline, database schema, SQL agent and Streamlit UI are implemented. The automated test suite covers the data pipeline, database safety, agent orchestration and UI flow. Real Gemini API evaluation is available as a separate test but has not yet been completed.
 
-Three problems show up constantly when non-technical people need data answers:
-1. **Garbage in, garbage out** — raw business data is messy, and most
-   "ask your data" demos skip this part entirely.
-2. **The technical barrier** — business stakeholders can describe what they
-   want in English but not in SQL.
-3. **LLM fragility** — a text-to-SQL system that breaks on the first
-   malformed query or, worse, runs a destructive query, isn't usable.
+Key features
 
-This project tackles all three: a real ETL pipeline with documented cleaning
-decisions, a properly normalized schema, and (in Phase 3) an agent that's
-structurally prevented from writing to the database, with a self-correction
-loop for query errors.
+Data processing: Cleans and validates raw CSV data before loading it into a relational database.
+
+Database design: Organizes employee data into normalized tables with relationships and foreign keys.
+
+Natural-language queries: Converts plain-English questions into SQL and returns database results.
+
+Query safety: Restricts agent execution to read-only queries, with both application-level and database-level safeguards.
+
+Error recovery: Uses a retry loop to handle SQL generation and execution errors.
+
+Testing and CI: Includes automated tests and a GitHub Actions workflow.
+
+Tech stack: Python, LangChain, Gemini, SQLAlchemy, pandas, SQLite, PostgreSQL, Streamlit, pytest, GitHub Actions.
 
 ## Architecture
 

@@ -57,38 +57,49 @@ flowchart TD
 
 **Database migration:** SQLAlchemy supports the planned PostgreSQL migration without requiring changes to the core schema definitions.
 
-## Project structure
+## Project Structure
 
-```
+```text
 employee-sql-agent/
 ├── data/
-│   ├── raw/                    # original CSV, never modified
-│   └── processed/              # generated SQLite db lives here (gitignored)
+│   ├── raw/
+│   └── processed/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml               # GitHub Actions: ETL smoke test + pytest on every push
+│       └── ci.yml
 ├── sql/
-│   ├── 01_schema.sql           # human-readable Postgres reference DDL
-│   └── 02_roles.sql            # Postgres role/grant setup (for later)
+│   ├── 01_schema.sql
+│   └── 02_roles.sql
 ├── src/
-│   ├── clean.py                # pure pandas transform functions (no I/O)
-│   ├── schema.py                # SQLAlchemy table defs -- actually executed
-│   ├── schema_metadata.py        # builds schema context for the agent
-│   ├── pipeline.py              # orchestrates extract -> clean -> load
-│   ├── agent.py                  # Phase 3: text-to-SQL agent + retry loop
-│   └── db.py                    # connection helper, reads .env
+│   ├── clean.py
+│   ├── schema.py
+│   ├── schema_metadata.py
+│   ├── pipeline.py
+│   ├── agent.py
+│   └── db.py
 ├── tests/
-│   ├── test_clean.py            # unit tests for cleaning rules
-│   ├── test_schema_metadata.py  # integration test for schema introspection
-│   ├── test_agent.py             # agent retry/safety logic (scripted fake LLM)
-│   ├── test_app.py               # UI flow via Streamlit's AppTest harness
-│   └── eval_questions.py         # answer-quality eval -- run manually, real API
-├── main.py                      # CLI entrypoint for the ETL pipeline
-├── ask.py                       # CLI entrypoint for the agent
-├── app.py                       # Streamlit UI for the agent
+│   ├── test_clean.py
+│   ├── test_schema_metadata.py
+│   ├── test_agent.py
+│   ├── test_app.py
+│   └── eval_questions.py
+├── main.py
+├── ask.py
+├── app.py
 ├── .env.example
 └── requirements.txt
 ```
+
+| Directory / File | Purpose |
+|---|---|
+| `src/` | Data cleaning, database schema, pipeline and SQL agent implementation |
+| `tests/` | Unit, integration, agent and UI tests |
+| `sql/` | Database schema reference and PostgreSQL role definitions |
+| `.github/workflows/` | GitHub Actions CI configuration |
+| `main.py` | ETL pipeline entry point |
+| `ask.py` | Command-line interface for natural-language queries |
+| `app.py` | Streamlit user interface |
+| `data/` | Raw source data and generated database files |
 
 ## Setup
 

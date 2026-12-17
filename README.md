@@ -101,237 +101,169 @@ employee-sql-agent/
 | `app.py` | Streamlit user interface |
 | `data/` | Raw source data and generated database files |
 
-## Setup
+## Setup and Installation
+
+### 1. Install dependencies
 
 ```bash
 pip install -r requirements.txt
+```
+
+### 2. Configure environment variables
+
+Copy the example environment file:
+
+```bash
 cp .env.example .env
+```
+
+The default `ETL_DATABASE_URL` uses SQLite, so no separate database server is required for local development.
+
+To use the natural-language SQL agent, add your Gemini API key to `.env`:
+
+```env
+GOOGLE_API_KEY=your_api_key
+```
+
+Get an API key from [Google AI Studio](https://aistudio.google.com/apikey).
+
+### 3. Prepare the database
+
+Run the ETL pipeline:
+
+```bash
 python main.py
 ```
 
-That's it for local development — `ETL_DATABASE_URL` in `.env.example` defaults
-to a SQLite file at `data/processed/employee.db`, created automatically on
-first run. No database server to install or configure.
+This processes the source CSV, applies the data-cleaning rules and creates the SQLite database.
 
-Run the tests:
-```bash
-pytest tests/ -v
-```
+### 4. Run the application
 
-## What the pipeline actually does
-
-The source CSV (1,020 rows, 12 columns) has several real data quality issues,
-each handled with an explicit, documented rule rather than a silent guess:
-
-| Issue | Rule applied |
-|---|---|
-| `Department_Region` combines two dimensions (e.g. `"Cloud Tech-Florida"`) | Split into separate `department_name` / `region_name`, normalized into their own dimension tables |
-| `Age` ~21% missing, plus implausible values | Cast to nullable int; values outside 16-80 treated as errors -> NULL (not clipped) |
-| `Salary` ~2% missing, occasional negatives | Negative values -> NULL (a salary can't be negative; guessing a "real" value would be worse than admitting it's missing) |
-| `Phone` stored as signed integers, 7-10 digits | Sign dropped (carries no meaning); only valid 10-digit numbers are formatted, shorter ones -> NULL rather than padded with invented digits |
-| `Join_Date` stored as text | Parsed into a real `DATE` type |
-| `Status` / `Performance_Score` casing inconsistencies | Normalized casing; unrecognized values -> NULL rather than silently kept |
-
-Running `main.py` prints a before/after data quality report so you can see
-exactly what got cleaned vs. flagged as unrecoverable.
-
-## Schema design
-
-Normalized into a small star schema rather than one flat table:
-
-- `departments`, `regions`, `performance_levels` — dimension tables
-- `employees` — fact table, foreign-keyed to all three
-
-This matters for Phase 3: a flat table only supports filters and group-bys,
-which a manager could mostly do in Excel anyway. A normalized schema means
-the natural-language agent has to generate real joins (e.g. *"average salary
-by department, broken down by region"*) — the kind of query a non-technical
-user genuinely couldn't write themselves, which is the actual point of the
-project.
-
-`performance_levels.rank` gives the four performance labels a stable numeric
-ordering (Poor=1 ... Excellent=4), so the agent can answer comparative
-questions ("better than average") with `WHERE rank >= 2` instead of fragile
-string matching.
-
-## The read-only safeguard
-
-The agent (Phase 3) will only ever connect using `AGENT_DATABASE_URL`, never
-`ETL_DATABASE_URL`. This was tested directly: a `DELETE` issued over the
-agent's connection is rejected by the database connection itself —
-
-```
-DELETE correctly blocked: OperationalError - attempt to write a readonly database
-```
-
-The principle: query safety shouldn't depend on trusting the LLM to behave or
-on prompt engineering catching every bad case. It should be enforced at the
-database/connection layer, where it can't be talked around.
-
-- **Now (SQLite):** `AGENT_DATABASE_URL` opens the same file with a read-only
-  connection mode (`mode=ro`). This is a development-time safeguard — a
-  separate process could still open the file directly without that flag, so
-  it's not a hard guarantee.
-- **Later (Postgres):** `sql/02_roles.sql` creates a real `agent_readonly`
-  database role with only `SELECT` grants. That's enforced by Postgres
-  itself regardless of how the connection is opened — the actual safeguard
-  this project is designed around.
-
-## Phase 2: schema context for the agent
-
-Column names and types alone are a weak signal for text-to-SQL -- knowing
-`status` is a TEXT column doesn't tell an LLM it only ever contains
-`'Active'/'Inactive'/'Pending'`, and knowing `performance_levels.rank` is a
-number doesn't tell it that's the column to sort by for "top performers"
-rather than `label`.
-
-`src/schema_metadata.py` builds the context block that solves this, combining
-two different kinds of information:
-
-- **Structure**, introspected live from whatever database is actually
-  connected (via SQLAlchemy's inspector) -- table/column names, types, and
-  foreign keys. Never hand-maintained, so it can't drift out of sync with
-  reality, and stays correct automatically after a Postgres migration.
-- **Semantics**, curated by hand in the same file -- what each table means,
-  which columns are enums and what their valid values are, which column to
-  use for ordinal comparisons. This is the part introspection alone can
-  never give you, and it's where text-to-SQL accuracy is actually won or lost.
-
-Run it directly to see exactly what Phase 3's agent will be given as context:
-
-```bash
-python -c "
-from src.db import get_engine
-from src.schema_metadata import build_agent_context
-print(build_agent_context(get_engine('AGENT_DATABASE_URL')))
-"
-```
-
-## CI
-
-GitHub Actions runs on every push and pull request:
-
-```
-push / PR -> install deps -> python main.py (ETL) -> pytest (25 tests)
-```
-
-The ETL pipeline runs first because `test_schema_metadata.py` and
-`test_app.py` use an in-memory SQLite database seeded by the test fixture
-itself, but need the schema module to be importable and the pipeline to have
-run at least once to confirm the full path works end-to-end. `main.py`
-doubles as a smoke test for the ETL itself — if cleaning or loading breaks,
-CI fails before pytest even starts.
-
-`tests/eval_questions.py` is excluded from CI: it calls the real Gemini API
-and would need a `GOOGLE_API_KEY` secret set in the repo. The automated
-suite (`test_agent.py`, `test_app.py`) already covers the same orchestration
-logic with a scripted fake LLM, so there's no coverage gap from excluding it.
-If you do want to run the real-API eval in CI later, add the key as a GitHub
-secret and change the `--ignore` flag to `--ignore=tests/eval_questions.py`
-only on branches where the secret isn't available.
-
-Once you push to GitHub: replace `YOUR_USERNAME` in the badge URL at the top
-of this README with your actual GitHub username and the badge will go green.
-
-## The UI
+**Streamlit interface:**
 
 ```bash
 streamlit run app.py
 ```
 
-`app.py` is a thin wrapper, not a separate implementation — it calls the
-exact same `ask()` function `ask.py` does. A chat interface rather than a
-plain form, since that matches the mental model most people already have
-("ask a question, get an answer") more than a traditional form would. The
-sidebar has a few example questions as one-click buttons, since a
-non-technical user's first problem is usually "I don't know what I'm allowed
-to ask" — and an empty text box doesn't answer that.
+**Command-line interface:**
 
-One efficiency fix made while building this: `ask()` now accepts an optional
-pre-built `schema_context`, so a session asking multiple questions in a row
-computes the schema context once and reuses it, instead of re-querying the
-database before every single question (`ask.py` still doesn't bother — it's
-one question per process invocation, so there's nothing to reuse).
+```bash
+python ask.py
+```
 
-Every result shows an expandable "How it got this answer" section with the
-actual SQL used — including every attempt if it self-corrected — so a
-curious user can see *why* it returned what it did without needing to read
-SQL to trust the table above it.
+You can also pass a question directly:
 
-`tests/test_app.py` uses Streamlit's official `AppTest` harness, which runs
-the real script (clicking buttons, populating session state, rendering
-results) without a browser. Combined with the same scripted-fake-LLM
-approach as `test_agent.py`, this proves the full click -> generate -> render
-flow works, and that a failed query shows a clean error instead of crashing
-the app — without needing a real API key for the test suite itself.
+```bash
+python ask.py "How many active employees work remotely?"
+```
 
-## Migrating to Postgres later
+### 5. Run the tests
 
-`src/schema.py` defines tables with SQLAlchemy Core rather than raw SQL, so
-the exact same code creates correct tables on whichever database the
-connection string points at. To migrate:
+```bash
+pytest tests/ -v
+```
 
-1. Stand up Postgres (e.g. via Docker).
-2. Run `sql/02_roles.sql` against it to create `etl_writer` / `agent_readonly`.
-3. Update `ETL_DATABASE_URL` / `AGENT_DATABASE_URL` in `.env` to the Postgres
-   connection strings (commented examples already in `.env.example`).
-4. Run `python main.py` again — no code changes needed.
-
-## Phase 3: the agent
-
-`src/agent.py` implements the self-correction loop directly (generate SQL ->
-execute -> on error, send the error back to the LLM -> retry), rather than
-using LangChain's `create_sql_agent` black box. That keeps every step
-inspectable: you can print the exact SQL at each retry, see exactly what
-error triggered a repair, and see exactly what changed between attempts.
-
-### Setup
-
-1. Get a free key at https://aistudio.google.com/apikey (no billing required
-   for the Flash / Flash-Lite models this defaults to).
-2. Put it in `.env` as `GOOGLE_API_KEY=...`.
-3. `python ask.py "How many active employees work remotely?"`, or just
-   `python ask.py` for an interactive prompt.
-
-The agent connects using `AGENT_DATABASE_URL` — the same read-only connection
-tested in Phase 1 — never `ETL_DATABASE_URL`. There's also a second,
-code-level check (`_is_select_only` in `src/agent.py`) that refuses to
-execute anything that isn't a `SELECT`, so a destructive query is blocked
-twice over: once by application logic, once by the database connection
-itself if the first check were ever bypassed.
-
-### Testing — and a real limitation, stated plainly
-
-`tests/test_agent.py` proves the *machinery* works: 10 tests using a scripted
-fake LLM (no API key needed, $0 cost) confirm the retry loop actually retries,
-a destructive query never executes even if the LLM generates one, and
-malformed LLM output (markdown fences, etc.) gets cleaned up correctly.
-
-What that suite can't tell you is whether the *real* Gemini model generates
-*correct* SQL for a *real* question — that needs an actual model. I wasn't
-able to test that myself: my sandbox's network access doesn't extend to
-Google's Gemini API endpoint, only to package registries like PyPI. So
-`tests/eval_questions.py` — six questions with answers computed directly
-from the real dataset (e.g. "how many active employees" -> 352) — is written
-and ready, but **you'll need to be the one to run it** once your API key is
-in place:
+The automated test suite does not require a Gemini API key. Real-model evaluation is run separately:
 
 ```bash
 python -m tests.eval_questions
 ```
 
-It's a script, not a pytest file, deliberately — it costs a few real API
-calls each run, so it shouldn't fire automatically every time you run
-`pytest`. If anything fails, the printed SQL for each question makes it easy
-to see whether the issue is the schema context, the prompt, or a genuine
-model limitation.
+## Data Pipeline and Cleaning
 
-## Next steps
+The ETL pipeline processes an employee dataset containing 1,020 rows and 12 columns. It applies explicit cleaning and validation rules before loading the data into the database.
 
-- Run `tests/eval_questions.py` yourself and see what passes
-- If accuracy on harder questions is shaky, the highest-leverage fix is
-  usually expanding `src/schema_metadata.py`'s curated notes, not the prompt
-  in `agent.py` — text-to-SQL accuracy is won mostly on schema context
-- Consider a basic UI (Streamlit/Gradio) once the agent's accuracy is solid
-  on the eval set — that's the piece needed to make this usable by the
-  non-technical manager persona, not just from the command line
+| Data issue | Cleaning approach |
+|---|---|
+| Department and region combined in one column | Split into separate fields and normalized into dimension tables |
+| Missing or implausible ages | Convert to nullable integers; values outside 16–80 become NULL |
+| Missing or negative salaries | Convert invalid values to NULL rather than inventing replacements |
+| Inconsistent phone numbers | Remove sign artifacts and format valid 10-digit numbers |
+| Dates stored as text | Parse into date values |
+| Inconsistent status and performance labels | Normalize casing and replace unrecognized values with NULL |
+
+The pipeline also generates a before-and-after data quality report, showing which values were cleaned and which were treated as invalid.
+
+## Database Design
+
+The employee dataset is organized into a normalized relational schema:
+
+- **employees:** Main employee records, linked through foreign keys.
+- **departments:** Department information.
+- **regions:** Regional information.
+- **performance_levels:** Performance labels and their numeric rankings.
+
+The `performance_levels.rank` field provides a consistent way to compare performance categories without relying on string comparisons.
+
+SQLAlchemy Core defines the database schema, allowing the same table definitions to be used with SQLite and a future PostgreSQL migration.
+
+## SQL Agent Design
+
+The natural-language SQL agent uses LangChain and Gemini to interpret questions, generate SQL queries and retrieve database results.
+
+Its implementation includes:
+
+- **Schema-aware generation:** Uses database introspection and curated metadata to provide table relationships, column types and valid values to the LLM.
+- **Query execution:** Executes generated SQL against the connected database.
+- **Error recovery:** Sends execution errors back to the LLM to generate a corrected query, with a retry limit.
+- **Query validation:** Checks generated statements to restrict execution to SELECT queries.
+
+### Read-Only Database Safeguards
+
+The agent uses a separate `AGENT_DATABASE_URL` rather than the ETL database connection.
+
+For SQLite, the agent opens the database in read-only mode. A destructive query was tested and rejected by the database connection.
+
+The application also checks generated SQL before execution, providing a second layer of protection.
+
+A PostgreSQL read-only role and permission configuration are included in `sql/02_roles.sql` for the planned PostgreSQL migration. This configuration has not yet been deployed.
+
+## Streamlit Interface
+
+The Streamlit application provides a chat-based interface for asking questions about the employee dataset.
+
+Key features include:
+
+- Natural-language question input.
+- Example questions to help users get started.
+- Display of query results.
+- Expandable explanations showing the generated SQL and any correction attempts.
+
+The interface calls the same `ask()` function as the command-line application, keeping the query logic shared between both entry points.
+
+Schema context is also reused within a session to avoid repeatedly introspecting the database for every question.
+
+## Testing and Continuous Integration
+
+The project includes automated tests covering data cleaning, database schema metadata, agent behaviour and the Streamlit interface.
+
+| Test area | Coverage |
+|---|---|
+| Data cleaning | Validation of cleaning and transformation rules |
+| Schema metadata | Database introspection and schema context generation |
+| SQL agent | Retry handling, query safety and malformed output |
+| Streamlit UI | Application flow using Streamlit AppTest |
+
+GitHub Actions runs the ETL pipeline and automated test suite on every push and pull request.
+
+The agent tests use a scripted fake LLM, allowing the orchestration and safety logic to be tested without API calls.
+
+### Real-Model Evaluation
+
+A separate evaluation script, `tests/eval_questions.py`, contains six questions with expected answers calculated from the source dataset.
+
+It requires a Gemini API key and makes real API calls, so it is excluded from the automated CI suite.
+
+The real-model evaluation has not yet been completed. Run it locally with:
+
+```bash
+python -m tests.eval_questions
+```
+
+This helps assess whether the model generates correct SQL for questions against the actual database, beyond what scripted tests can verify.
+
+## Future Improvements
+
+- Complete real Gemini API evaluation and refine schema metadata based on the results.
+- Migrate the database to PostgreSQL and apply database-level read-only permissions.
+- Expand the evaluation dataset with more complex questions and expected SQL results.

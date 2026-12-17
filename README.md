@@ -10,17 +10,17 @@ Project status: ETL pipeline, database schema, SQL agent and Streamlit UI are im
 
 Key features
 
-Data processing: Cleans and validates raw CSV data before loading it into a relational database.
+- Data processing: Cleans and validates raw CSV data before loading it into a relational database.
 
-Database design: Organizes employee data into normalized tables with relationships and foreign keys.
+- Database design: Organizes employee data into normalized tables with relationships and foreign keys.
 
-Natural-language queries: Converts plain-English questions into SQL and returns database results.
+- Natural-language queries: Converts plain-English questions into SQL and returns database results.
 
-Query safety: Restricts agent execution to read-only queries, with both application-level and database-level safeguards.
+- Query safety: Restricts agent execution to read-only queries, with both application-level and database-level safeguards.
 
-Error recovery: Uses a retry loop to handle SQL generation and execution errors.
+- Error recovery: Uses a retry loop to handle SQL generation and execution errors.
 
-Testing and CI: Includes automated tests and a GitHub Actions workflow.
+- Testing and CI: Includes automated tests and a GitHub Actions workflow.
 
 Tech stack: Python, LangChain, Gemini, SQLAlchemy, pandas, SQLite, PostgreSQL, Streamlit, pytest, GitHub Actions.
 
